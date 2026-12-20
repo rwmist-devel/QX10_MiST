@@ -1,0 +1,9 @@
+[submodule "mist-modules"]
+	path = mist-modules
+	url = https://github.com/teiram/mist-modules.git
+[submodule "T80"]
+	path = T80
+	url = https://github.com/teiram/T80.git
+[submodule "t48"]
+	path = t48
+	url = https://github.com/freecores/t48.git
