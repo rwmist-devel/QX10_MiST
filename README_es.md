@@ -130,6 +130,10 @@ El LED se enciende mientras se carga un fichero, gira un motor o se usa un disco
 - `sim/run.sh`: banco de pruebas del controlador (Icarus Verilog) con un modelo del chip
   (latencia CAS 2, retardos de los pines): la CPU y el GDC escriben y leen, y el vídeo lee
   ráfagas de 8 palabras, todo comparado con una copia de la memoria.
+- Escritura segura en la SD (`rtl/user_io_sd.v`): ninguna escritura va a una unidad sin imagen, y si cambias el disco
+  mientras se está grabando, el resto no va al nuevo. La orden termina con error, pero el
+  programa puede seguir con otras: mejor no cambiar el disco mientras trabaja.
+- `rtl/u765.sv`: montar un disco mientras trabaja la otra unidad ya no da errores en ella.
 
 ## Compilar
 

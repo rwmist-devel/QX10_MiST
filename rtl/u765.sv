@@ -237,6 +237,8 @@ reg  [1:0] sd_wr_sector;
 reg        sd_busy_sector;
 reg [31:0] i_seek_pos;
 reg        i_write_prev;
+// the disk has changed since this command began: what it had to write is not for the new one
+reg        swapped = 0;
 
 always @(posedge clk_sys) begin : sdcontrol
 
@@ -267,7 +269,7 @@ always @(posedge clk_sys) begin : sdcontrol
 				sd_rd  <= sd_rd_sector;
 				sd_buff_type <= UPD765_SD_BUFF_SECTOR;
 				sd_busy_sector <= 1;
-			end else if (sd_wr_sector != 2'b00) begin
+			end else if (sd_wr_sector != 2'b00 && !swapped && !img_mounted[ds0]) begin
 				sd_lba <= i_seek_pos[31:9] - i_write_prev;
 				sd_wr  <= sd_wr_sector;
 				sd_buff_type <= UPD765_SD_BUFF_SECTOR;
@@ -427,8 +429,10 @@ always @(posedge clk_sys) begin : fdc
 		case (image_scan_state[i_current_drive])
 			0: ;//no new image
 			1: //read the first 512 byte
-				if (!sd_busy_mount & !i_scan_lock & state == COMMAND_IDLE) begin
+				if (!sd_busy_mount & !i_scan_lock & state == COMMAND_IDLE &
+					!tinfo_lock & seek_state[i_current_drive] != 3 & sector_search_state != 1) begin // only one uses the table of tracks
 					i_scan_lock <= 1;
+					tinfo_lock <= 1;
 					sd_rd_mount[i_current_drive] <= 1;
 					i_track_offset<= 16'h1; //offset 100h
 					image_track_offsets_addr <= {i_current_drive, 9'd0};
@@ -448,6 +452,7 @@ always @(posedge clk_sys) begin : fdc
 							image_ready[i_current_drive] <= 0;
 							image_scan_state[i_current_drive] <= 0;
 							i_scan_lock <= 0;
+							tinfo_lock <= 0;
 						end
 					end else if (buff_addr == 9'h30) image_tracks[i_current_drive] <= buff_data_in;
 					else if (buff_addr == 9'h31) image_sides[i_current_drive] <= buff_data_in[1];
@@ -468,6 +473,7 @@ always @(posedge clk_sys) begin : fdc
 							image_scan_state[i_current_drive] <= 0;
 							image_trackinfo_dirty[i_current_drive] <= 1;
 							i_scan_lock <= 0;
+							tinfo_lock <= 0;
 						end
 					end
 					buff_addr <= buff_addr + 1'd1;
@@ -486,6 +492,7 @@ always @(posedge clk_sys) begin : fdc
 
 	//the FDC
 	if (reset) begin
+		swapped <= 0;
 		sd_rd_mount <= 0;
 		sd_rd_tinfo <= 0;
 		sd_rd_sector <= 0;
@@ -646,7 +653,7 @@ always @(posedge clk_sys) begin : fdc
 			end
 
 			1:
-			if (!image_trackinfo_dirty[sector_search_ds0] && !tinfo_lock) begin
+			if (!image_trackinfo_dirty[sector_search_ds0] && !tinfo_lock && seek_state[i_current_drive] != 3) begin
 				tinfo_lock <= 1;
 				image_track_offsets_addr <= { sector_search_ds0, pcn[sector_search_ds0], sector_search_hds };
 				tinfo_wait <= 1;
@@ -1507,6 +1514,46 @@ always @(posedge clk_sys) begin : fdc
 
 		endcase //status
 
+		// the disk has changed: the command ends, after the block that was already asked for
+		if (swapped && state >= COMMAND_RW_DATA_EXEC && state <= COMMAND_READ_ID_WAIT_ID && state != COMMAND_READ_ID && state != COMMAND_READ_ID1) begin
+			sd_rd_sector <= 0;
+			sd_wr_sector <= 0;
+			buff_wr <= 0;
+			if (!sd_busy_mount & !sd_busy_tinfo & !sd_busy_sector) begin
+				status[0] <= 8'h48; // not ready
+				status[1] <= 0;
+				status[2] <= 0;
+				i_sector_c <= i_c;
+				i_sector_h <= i_h;
+				i_sector_r <= i_r;
+				i_sector_n <= i_n;
+				i_substate <= 0;
+				state <= COMMAND_READ_RESULTS;
+			end
+		end
+		if (state == COMMAND_IDLE) swapped <= 0;
+	end
+	if (img_mounted[ds0] && state >= COMMAND_RW_DATA_EXEC && state <= COMMAND_READ_ID_WAIT_ID) swapped <= 1;
+	// what was being looked for in the disk before
+	for(int i=0;i<2;i++) begin
+		if(~old_mounted[i] & img_mounted[i]) begin
+			image_ready[i] <= 0;
+			seek_state[i] <= 0;
+			i_secinfo_valid[i] <= '{ 0, 0 };
+			sd_rd_tinfo[i] <= 0;
+			sd_rd_mount[i] <= 0;
+			if (seek_state[i] >= 4) tinfo_lock <= 0;
+			if (sector_search_state != 0 && sector_search_ds0 == i) begin
+				sector_search_state <= 0;
+				if (sector_search_state >= 2) tinfo_lock <= 0;
+			end
+			if (image_scan_state[i] >= 2) begin
+				i_scan_lock <= 0;
+				tinfo_lock <= 0;
+				image_track_offsets_wr <= 0;
+			end
+			image_scan_state[i] <= {1'b0, |img_size};
+		end
 	end
 end
 

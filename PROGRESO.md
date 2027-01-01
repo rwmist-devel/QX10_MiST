@@ -22,3 +22,20 @@ qx10 v0.3; submódulos T80@f7f776b (teiram), t48@f77d2f9 (freecores), mist-modul
 
 ## Pendiente
 - Pruebas en placa.
+
+## 1/1/2027: cambio de disco durante una escritura
+- `rtl/user_io_sd.v`: el user_io de mist-modules con la lectura y la escritura de cada unidad guardadas. Una escritura en
+  una unidad sin imagen, o pedida antes de montar la imagen que hay ahora, no sale hacia la tarjeta: se cambia por una
+  lectura, que el firmware sí contesta, para que el controlador no se quede esperando.
+- `rtl/u765.sv`: la orden en curso acaba con ST0 = 0x48 si cambia el disco y se anula la escritura pendiente.
+  Además, el barrido de un disco recién montado y la lectura de la otra unidad usaban a la vez la tabla de pistas; ahora se turnan.
+- Simulado con sim/sd/run.sh (el controlador y user_io_sd con un firmware inventado, cambios de disco y resets al azar):
+  bloques escritos en el disco que no era, 15 en 2 pasadas con el core anterior; ninguno en 4 pasadas con este, y sin bloqueos.
+- Sin probar en placa.
+- Compilación (1/1/2027, Quartus 17.0.2; MiST con 13.1.4):
+
+| | MiST | SiDi | SiDi128 | Poseidon |
+|---|---|---|---|---|
+| Elementos lógicos | 15.986 (65 %) | 15.703 (70 %) | 16.551 (14 %) | 15.722 (10 %) |
+| Bloques de memoria M9K | 26 de 66 | 26 de 66 | 30 de 432 | 26 de 720 |
+| Peor setup / hold | 2,74 / 0,12 ns | 3,27 / 0,14 ns | 2,85 / 0,13 ns | 4,71 / 0,10 ns |

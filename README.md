@@ -129,6 +129,10 @@ The LED lights while a file loads, a drive motor runs or a disk is in use. `QX10
 - `sim/run.sh`: testbench of the controller (Icarus Verilog) with a model of the chip (CAS
   latency 2, delays of the pins): the CPU and the GDC write and read, and the video reads
   bursts of 8 words, all compared with a copy of the memory.
+- Safe writes to the SD card (`rtl/user_io_sd.v`): no write goes to a drive without an image, and if you change the disk
+  while something is being written, the rest does not go to the new one. The order ends with an error, but the
+  program can go on with others: better not to change the disk while it works.
+- `rtl/u765.sv`: a disk mounted while the other drive works no longer gives errors in it.
 
 ## Building
 
